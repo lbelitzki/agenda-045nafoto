@@ -1,3 +1,8 @@
+/**
+ * @OnlyCurrentDoc
+ * (Segurança: o script só tem permissão para ESTA planilha, não para as outras do seu Google Drive.)
+ */
+
 /* =========================================================================
  * Agenda da Equipe 045nafoto — API na Planilha Google (Apps Script)
  *
