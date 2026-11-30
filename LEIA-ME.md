@@ -15,6 +15,7 @@ O app fica no GitHub Pages e os dados ficam numa Planilha Google (Apps Script po
   - Desligado: só quem você escalar vê o evento.
 - Escala de cada evento: para cada fotógrafo, marque — / Inscrito / Confirmado.
 - Aba **Próximos** com filtros (inscritos aguardando, sem equipe, abertos).
+- **Admin delegado**: no cadastro do fotógrafo, ligue "Acesso de administrador". Ele entra com o mesmo e-mail e código, ganha o painel completo e uma aba "Minha agenda". Só o administrador principal dá/tira esse acesso, e admins delegados não veem o código nem editam outros admins.
 - Aba **Equipe**: nome + e-mail. Cada pessoa recebe um código de 6 dígitos, e "Enviar acesso" monta a mensagem para o WhatsApp.
 
 **Fotógrafo**
@@ -42,7 +43,7 @@ python3 -m http.server 8045
 ### 1. Planilha + Apps Script
 1. Crie uma Planilha Google nova (ex.: "Agenda 045nafoto").
 2. Menu **Extensões → Apps Script**. Apague o que estiver lá e cole o conteúdo inteiro de `apps-script/Code.gs`.
-3. No topo do arquivo, troque `ADMIN.email`, `ADMIN.senha` e `ADMIN.nome`.
+3. Crie um segundo arquivo de script chamado **Config** e cole `apps-script/Config.gs`, trocando e-mail, senha e nome do administrador principal.
 4. Em **Configurações do projeto** (engrenagem), defina o fuso horário como `America/Sao_Paulo`.
 5. Selecione a função `configurar` e clique em **Executar**. Autorize o acesso quando ele pedir.
    Isso cria as abas **Membros**, **Eventos** e **Escalas**.
@@ -60,7 +61,7 @@ python3 -m http.server 8045
 
 ### Atualizações
 - Se mudar `js/core.js` (as regras), rode `sh apps-script/gerar-code-gs.sh`.
-  Depois cole o novo `Code.gs` e faça **Implantar → Gerenciar implantações → Editar → Nova versão**.
+  Depois cole o novo `Code.gs` (o arquivo Config fica como está) e faça **Implantar → Gerenciar implantações → Editar → Nova versão**.
   A URL não muda.
 - Ao publicar uma versão nova do app, aumente `VERSAO` em `sw.js` para os celulares atualizarem o cache.
 

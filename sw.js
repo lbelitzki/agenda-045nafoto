@@ -1,6 +1,6 @@
 // Guarda os arquivos do app para abrir rápido. Os dados sempre vêm da planilha (online).
 // Ao publicar uma versão nova, aumente o número abaixo.
-var VERSAO = 'agenda045-v1';
+var VERSAO = 'agenda045-v2';
 var ARQUIVOS = ['./', 'index.html', 'css/style.css', 'js/config.js', 'js/core.js', 'js/api.js', 'js/app.js',
   'manifest.webmanifest', 'icons/logo.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 

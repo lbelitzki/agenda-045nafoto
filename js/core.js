@@ -5,7 +5,7 @@
  * ========================================================================= */
 var Core = (function () {
   var TABELAS = {
-    membros: ['id', 'nome', 'email', 'codigo', 'ativo', 'criado_em'],
+    membros: ['id', 'nome', 'email', 'codigo', 'ativo', 'criado_em', 'admin'],
     eventos: ['id', 'serie_id', 'nome', 'local', 'data', 'inicio', 'fim', 'descricao', 'aberto', 'criado_em'],
     escalas: ['id', 'evento_id', 'email', 'status', 'atualizado_em']
   };
@@ -30,16 +30,21 @@ var Core = (function () {
     var email = norm(cred && cred.email);
     var codigo = txt(cred && cred.codigo);
     if (!email || !codigo) falha('Informe seu e-mail e o código de acesso.');
-    if (email === norm(ctx.adminEmail) && codigo === txt(ctx.adminSenha)) {
-      return { papel: 'admin', email: email, nome: ctx.adminNome || 'Administrador' };
-    }
     var m = db.all('membros').filter(function (x) { return norm(x.email) === email; })[0];
+    var membroAtivo = !!(m && bool(m.ativo));
+    // Administrador principal (definido no Apps Script)
+    if (email === norm(ctx.adminEmail) && codigo === txt(ctx.adminSenha)) {
+      return { papel: 'admin', principal: true, membro: membroAtivo, email: email, nome: ctx.adminNome || 'Administrador' };
+    }
     if (!m || txt(m.codigo) !== codigo) falha('E-mail ou código inválido.');
-    if (!bool(m.ativo)) falha('Seu acesso está desativado. Fale com o administrador.');
-    return { papel: 'membro', email: email, nome: m.nome };
+    if (!membroAtivo) falha('Seu acesso está desativado. Fale com o administrador.');
+    // Fotógrafo com acesso de administrador delegado
+    if (bool(m.admin)) return { papel: 'admin', principal: false, membro: true, email: email, nome: m.nome };
+    return { papel: 'membro', membro: true, email: email, nome: m.nome };
   }
   function soAdmin(u) { if (u.papel !== 'admin') falha('Apenas o administrador pode fazer isso.'); }
-  function soMembro(u) { if (u.papel !== 'membro') falha('Ação disponível apenas para fotógrafos.'); }
+  function soMembro(u) { if (!u.membro) falha('Ação disponível apenas para fotógrafos cadastrados na equipe.'); }
+  function soPrincipal(u) { if (!u.principal) falha('Só o administrador principal pode mexer em acessos de administrador.'); }
 
   function ordenarEventos(a, b) {
     return (a.data + (a.inicio || '')).localeCompare(b.data + (b.inicio || ''));
@@ -63,11 +68,32 @@ var Core = (function () {
     });
     var eventos = db.all('eventos').slice().sort(ordenarEventos);
 
+    // Fotógrafo: vê o que está aberto para inscrição OU onde já está na escala.
+    function agendaDoFotografo(email) {
+      var lista = [];
+      eventos.forEach(function (e) {
+        var esc = escalasPorEvento[e.id] || [];
+        var minha = esc.filter(function (s) { return norm(s.email) === email; })[0];
+        if (!minha && !bool(e.aberto)) return;
+        var ev = limparEvento(e);
+        ev.meu_status = minha ? minha.status : 'disponivel';
+        ev.equipe = esc.filter(function (s) { return s.status === 'confirmado'; })
+          .map(function (s) { return nomePorEmail[norm(s.email)] || s.email; });
+        delete ev.aberto;
+        lista.push(ev);
+      });
+      return lista;
+    }
+
     if (u.papel === 'admin') {
       return {
         usuario: u,
+        minha: u.membro ? agendaDoFotografo(u.email) : null,
         membros: membros.map(function (m) {
-          return { id: m.id, nome: m.nome, email: norm(m.email), codigo: txt(m.codigo), ativo: bool(m.ativo) };
+          return { id: m.id, nome: m.nome, email: norm(m.email),
+            // código de outros admins fica oculto para admins delegados
+            codigo: (bool(m.admin) && !u.principal) ? '' : txt(m.codigo),
+            ativo: bool(m.ativo), admin: bool(m.admin) };
         }).sort(function (a, b) { return a.nome.localeCompare(b.nome); }),
         eventos: eventos.map(function (e) {
           var ev = limparEvento(e);
@@ -79,20 +105,7 @@ var Core = (function () {
       };
     }
 
-    // Fotógrafo: vê o que está aberto para inscrição OU onde já está na escala.
-    var lista = [];
-    eventos.forEach(function (e) {
-      var esc = escalasPorEvento[e.id] || [];
-      var minha = esc.filter(function (s) { return norm(s.email) === u.email; })[0];
-      if (!minha && !bool(e.aberto)) return;
-      var ev = limparEvento(e);
-      ev.meu_status = minha ? minha.status : 'disponivel';
-      ev.equipe = esc.filter(function (s) { return s.status === 'confirmado'; })
-        .map(function (s) { return nomePorEmail[norm(s.email)] || s.email; });
-      delete ev.aberto;
-      lista.push(ev);
-    });
-    return { usuario: u, eventos: lista };
+    return { usuario: u, eventos: agendaDoFotografo(u.email) };
   }
 
   /* ---------- ações ---------- */
@@ -108,19 +121,23 @@ var Core = (function () {
       var membros = db.all('membros');
       var dup = membros.filter(function (m) { return norm(m.email) === email && m.id !== p.id; })[0];
       if (dup) falha('Já existe um membro com esse e-mail.');
+      var querAdmin = p.admin === true;
       if (p.id) {
         var m = membros.filter(function (x) { return x.id === p.id; })[0];
         if (!m) falha('Membro não encontrado.');
+        if (bool(m.admin) || querAdmin) soPrincipal(u);
         var emailAntigo = norm(m.email);
         m.nome = nome; m.email = email; m.ativo = p.ativo === false ? 'FALSE' : 'TRUE';
+        m.admin = querAdmin ? 'TRUE' : 'FALSE';
         if (p.novoCodigo) m.codigo = novoCodigo();
         if (emailAntigo !== email) {
           db.all('escalas').forEach(function (s) { if (norm(s.email) === emailAntigo) s.email = email; });
           db.save('escalas');
         }
       } else {
+        if (querAdmin) soPrincipal(u);
         membros.push({ id: uid(), nome: nome, email: email, codigo: novoCodigo(),
-          ativo: p.ativo === false ? 'FALSE' : 'TRUE', criado_em: new Date().toISOString() });
+          ativo: p.ativo === false ? 'FALSE' : 'TRUE', criado_em: new Date().toISOString(), admin: querAdmin ? 'TRUE' : 'FALSE' });
       }
       db.save('membros');
       return dados(db, u);
@@ -130,6 +147,7 @@ var Core = (function () {
       soAdmin(u);
       var m = db.all('membros').filter(function (x) { return x.id === p.id; })[0];
       if (!m) falha('Membro não encontrado.');
+      if (bool(m.admin)) soPrincipal(u);
       db.set('membros', db.all('membros').filter(function (x) { return x.id !== p.id; }));
       db.set('escalas', db.all('escalas').filter(function (s) { return norm(s.email) !== norm(m.email); }));
       return dados(db, u);

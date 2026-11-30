@@ -88,7 +88,9 @@
       '<button class="icone" data-acao="atualizar" title="Atualizar">' + ICONES.atualizar + '</button>' +
       '<button class="icone" data-acao="sair" title="Sair">' + ICONES.sair + '</button></header>';
     if (admin) {
-      h += '<nav class="abas">' + [['agenda', 'Calendário'], ['proximos', 'Próximos'], ['equipe', 'Equipe']].map(function (a) {
+      var abas = [['agenda', 'Calendário'], ['proximos', 'Próximos'], ['equipe', 'Equipe']];
+      if (S.d.minha) abas.push(['minha', 'Minha agenda']);
+      h += '<nav class="abas">' + abas.map(function (a) {
         return '<button data-aba="' + a[0] + '" class="' + (S.aba === a[0] ? 'ativa' : '') + '">' + a[1] + '</button>';
       }).join('') + '</nav>';
     }
@@ -100,12 +102,13 @@
     if (!S.d) return telaLogin();
     var admin = S.d.usuario.papel === 'admin';
     var corpo;
-    if (!admin) corpo = viewFotografo();
+    if (!admin) corpo = viewFotografo(S.d.eventos);
+    else if (S.aba === 'minha' && S.d.minha) corpo = viewFotografo(S.d.minha);
     else if (S.aba === 'equipe') corpo = viewEquipe();
     else if (S.aba === 'proximos') corpo = viewProximos();
     else corpo = viewCalendario();
     $app.innerHTML = topo() + '<main>' + corpo + '</main>' +
-      (admin && S.aba !== 'equipe' ? '<button class="fab" data-acao="novo-evento">＋ Novo evento</button>' : '') +
+      (admin && S.aba !== 'equipe' && S.aba !== 'minha' ? '<button class="fab" data-acao="novo-evento">＋ Novo evento</button>' : '') +
       (admin && S.aba === 'equipe' ? '<button class="fab" data-acao="novo-membro">＋ Fotógrafo</button>' : '');
     if (S.modalAtual) S.modalAtual();
   }
@@ -211,21 +214,22 @@
       e.escala.forEach(function (s) { if (s.status === 'confirmado') cont[s.email] = (cont[s.email] || 0) + 1; });
     });
     var ms = S.d.membros;
+    var principal = S.d.usuario.principal;
     return '<div class="secao-cab" style="margin-top:4px"><h2>Equipe<small>' + plural(ms.length, 'fotógrafo', 'fotógrafos') + '</small></h2></div>' +
       (ms.length ? ms.map(function (m) {
-        return '<div class="membro' + (m.ativo ? '' : ' inativo') + '"><div class="avatar">' + esc(iniciais(m.nome)) + '</div>' +
-          '<div class="info"><b>' + esc(m.nome) + '</b><small>' + esc(m.email) + '</small>' +
-          '<small>Código <span class="codigo">' + esc(m.codigo) + '</span> · ' +
+        var protegido = m.admin && !principal; // só o admin principal mexe em outros admins
+        return '<div class="membro' + (m.ativo ? '' : ' inativo') + '"><div class="avatar' + (m.admin ? ' admin' : '') + '">' + esc(iniciais(m.nome)) + '</div>' +
+          '<div class="info"><b>' + esc(m.nome) + (m.admin ? ' <span class="selo marinho">Admin</span>' : '') + '</b><small>' + esc(m.email) + '</small>' +
+          '<small>' + (m.codigo ? 'Código <span class="codigo">' + esc(m.codigo) + '</span> · ' : '') +
           (m.ativo ? plural(cont[m.email] || 0, 'evento confirmado', 'eventos confirmados') : 'acesso desativado') + '</small></div>' +
-          '<div class="botoes"><button class="btn peq sec" data-enviar="' + m.id + '">Enviar acesso</button>' +
-          '<button class="btn peq sec" data-membro="' + m.id + '">Editar</button></div></div>';
+          (protegido ? '' : '<div class="botoes"><button class="btn peq sec" data-enviar="' + m.id + '">Enviar acesso</button>' +
+          '<button class="btn peq sec" data-membro="' + m.id + '">Editar</button></div>') + '</div>';
       }).join('') : '<div class="vazio-msg">Cadastre os fotógrafos da equipe com nome e e-mail.<br>Cada um recebe um código de acesso.</div>');
   }
 
   /* ---------------- fotógrafo ---------------- */
-  function viewFotografo() {
+  function viewFotografo(todos) {
     var hoje = API.hoje(), u = S.d.usuario;
-    var todos = S.d.eventos;
     var futuros = todos.filter(function (e) { return e.data >= hoje; });
     var n = { confirmado: 0, inscrito: 0, disponivel: 0 };
     futuros.forEach(function (e) { n[e.meu_status]++; });
@@ -404,6 +408,8 @@
       '<label class="campo"><span>E-mail</span><input type="email" name="email" required value="' + esc(m.email) + '"></label>' +
       '<label class="chave"><input type="checkbox" name="ativo" ' + (m.ativo ? 'checked' : '') + '><span class="trilho"></span>' +
       '<span><b>Acesso ativo</b><small>Desligue para bloquear o login sem apagar o histórico.</small></span></label>' +
+      (S.d.usuario.principal ? '<label class="chave"><input type="checkbox" name="admin" ' + (m.admin ? 'checked' : '') + '><span class="trilho"></span>' +
+        '<span><b>Acesso de administrador</b><small>Entra com o mesmo e-mail e código, mas vê todos os eventos e pode criar, editar, escalar e cadastrar fotógrafos. Só você pode dar ou tirar este acesso.</small></span></label>' : '') +
       (novo ? '<div class="aviso-caixa">Um código de acesso de 6 dígitos será gerado automaticamente. Depois é só tocar em “Enviar acesso”.</div>'
         : '<label class="chave"><input type="checkbox" name="novoCodigo"><span class="trilho"></span><span><b>Gerar novo código</b><small>O código atual (' + esc(m.codigo) + ') deixa de funcionar.</small></span></label>') +
       '<div class="rodape-janela">' + (novo ? '' : '<button type="button" class="btn perigo esq" data-excluir-membro="' + m.id + '">Excluir</button>') +
@@ -413,6 +419,7 @@
     f.onsubmit = function (ev) {
       ev.preventDefault();
       chamar('salvarMembro', { id: m.id, nome: f.nome.value, email: f.email.value, ativo: f.ativo.checked,
+        admin: f.admin ? f.admin.checked : !!m.admin,
         novoCodigo: f.novoCodigo ? f.novoCodigo.checked : false }, 'Fotógrafo salvo.').then(fecharModal);
     };
   }

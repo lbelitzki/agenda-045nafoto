@@ -6,18 +6,12 @@
 /* =========================================================================
  * Agenda da Equipe 045nafoto — API na Planilha Google (Apps Script)
  *
- * 1) Troque os dados do ADMIN abaixo.
- * 2) Rode a função "configurar" uma vez (cria as abas da planilha).
- * 3) Implantar > Nova implantação > App da Web
- *      Executar como: Eu  |  Quem pode acessar: Qualquer pessoa
- * 4) Copie a URL /exec e cole em js/config.js (API_URL).
+ * O e-mail e a senha do administrador principal NÃO ficam aqui: ficam no
+ * arquivo Config.gs do mesmo projeto (veja apps-script/Config.gs).
+ * Assim, para atualizar o sistema, basta colar este Code.gs por cima.
+ *
+ * Depois de colar: Implantar > Gerenciar implantações > lápis > Nova versão.
  * ========================================================================= */
-
-var ADMIN = {
-  email: 'seuemail@gmail.com',   // e-mail que você usa para entrar como administrador
-  senha: 'troque-esta-senha',    // senha do painel administrador
-  nome: 'Luciano'
-};
 
 var ABAS = { membros: 'Membros', eventos: 'Eventos', escalas: 'Escalas' };
 
@@ -72,9 +66,12 @@ function PlanilhaDB() {
 
   function aba(t) {
     var sh = ss.getSheetByName(ABAS[t]);
-    if (!sh) {
-      sh = ss.insertSheet(ABAS[t]);
-      sh.getRange(1, 1, 1, Core.TABELAS[t].length).setValues([Core.TABELAS[t]]);
+    var cols = Core.TABELAS[t];
+    if (!sh) sh = ss.insertSheet(ABAS[t]);
+    // Cria/atualiza o cabeçalho (ex.: coluna "admin" adicionada depois)
+    var cab = sh.getRange(1, 1, 1, cols.length);
+    if (cab.getValues()[0].join('|') !== cols.join('|')) {
+      cab.setValues([cols]).setFontWeight('bold').setBackground('#14202E').setFontColor('#FFFFFF');
     }
     return sh;
   }
