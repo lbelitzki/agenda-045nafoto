@@ -1,0 +1,16 @@
+{
+  "name": "Agenda da Equipe · 045nafoto",
+  "short_name": "Agenda 045",
+  "description": "Agenda e escala da equipe de fotógrafos 045nafoto",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#14202E",
+  "theme_color": "#14202E",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
